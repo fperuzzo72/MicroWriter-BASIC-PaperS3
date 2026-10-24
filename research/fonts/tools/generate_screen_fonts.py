@@ -342,7 +342,12 @@ class UnsciiScreenFont(AreaResampledHexFont):
     resize + stem-width cap + the ç/Ç post-fix."""
 
     def get_cell_bits(self, ch):
-        cell = cap_stem_width(super().get_cell_bits(ch))
+        cell = super().get_cell_bits(ch)
+        # Box drawing, blocks and shapes (U+2500-25FF) are pictures whose
+        # width IS the design: capping turned the full block and the black
+        # square into thin bars. Only letterforms get the stem cap.
+        if not 0x2500 <= ord(ch) <= 0x25FF:
+            cell = cap_stem_width(cell)
         if ch in ("ç", "Ç"):
             cell = fix_cedilla(self, ch, cell)
         return cell

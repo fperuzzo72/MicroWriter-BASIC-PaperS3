@@ -102,9 +102,25 @@ def build_intervals(codepoints):
     return intervals
 
 
-def emit_header(font, cell_w, cell_h, name, source_note):
+# ASCII + Latin-1: what every SCREEN font carries.
+SCREEN_RANGES = [(0x20, 0x7E), (0xA0, 0xFF)]
+
+# What the Linux console hands /dev/vcsu for full-screen programs (htop, mc,
+# micro, dialog): borders, shading, arrows and bullets on top of the text set.
+# Codepoints unscii lacks inside a range are skipped, not faked.
+TERMINAL_RANGES = SCREEN_RANGES + [
+    (0x100, 0x17F),   # Latin Extended-A
+    (0x2010, 0x2027), # dashes, quotes, bullet, ellipsis
+    (0x2190, 0x21FF), # arrows
+    (0x2500, 0x257F), # box drawing
+    (0x2580, 0x259F), # block elements
+    (0x25A0, 0x25FF), # geometric shapes
+]
+
+
+def emit_header(font, cell_w, cell_h, name, source_note, ranges=SCREEN_RANGES):
     codepoints = sorted(
-        cp for cp in font.glyphs if (0x20 <= cp <= 0x7E) or (0xA0 <= cp <= 0xFF)
+        cp for cp in font.glyphs if any(lo <= cp <= hi for lo, hi in ranges)
     )
     intervals = build_intervals(codepoints)
     for first, last in intervals:
@@ -203,8 +219,16 @@ def main():
          "Still comfortably above this project's own 10x20 'smallest still readable' floor."),
     ]
 
-    for name, font, cell_w, cell_h, note in jobs:
-        text, n_glyphs, n_intervals, n_bytes = emit_header(font, cell_w, cell_h, name, note)
+    jobs.append(
+        ("unscii_11x22_term", UnsciiScreenFont(u16, 8, 16, 11, 22), 11, 22,
+         "Terminal machine (80x24): same 1.375x pipeline as unscii_11x22, plus box drawing, "
+         "blocks, shapes, arrows and Latin Extended-A for the Linux console. 80*11=880 and "
+         "24*22=528 inside 960x540, centred.",
+         TERMINAL_RANGES))
+
+    for name, font, cell_w, cell_h, note, *ranges in jobs:
+        text, n_glyphs, n_intervals, n_bytes = emit_header(font, cell_w, cell_h, name, note,
+                                                           *ranges)
         out_path = os.path.join(OUT_DIR, f"{name}.h")
         with open(out_path, "w") as f:
             f.write(text)
