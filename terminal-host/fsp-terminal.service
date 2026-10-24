@@ -1,0 +1,11 @@
+[Unit]
+Description=Mirror the Linux console to the PaperS3 terminal over USB
+After=systemd-user-sessions.service
+
+[Service]
+ExecStart=/usr/bin/python3 -u /usr/local/lib/eink-term/eink_term.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
