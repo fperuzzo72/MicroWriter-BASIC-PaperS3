@@ -30,6 +30,7 @@ SYNC = b"\xa5\x5a"
 SIZE, ROW, CURSOR, FLUSH, HELLO = 0x01, 0x02, 0x03, 0x04, 0x81
 KEEPALIVE_S = 5.0     # the PaperS3 shows "lost the Pi" after 15 s of silence
 MIN_SEND_S = 0.05     # batch rapid changes; the PaperS3 coalesces further
+WRITE_TIMEOUT_S = 5.0
 POLL_MS = 200
 
 
@@ -119,14 +120,19 @@ def serve(port, rows, cols, once=False, vcs=("/dev/vcsa", "/dev/vcsu")):
     rx = bytearray()
 
     def write(data):
+        # A board that stops reading (hung, or the port is not really it)
+        # must not wedge the service: give up and reconnect instead.
         nonlocal last_traffic
         view = memoryview(data)
+        deadline = time.monotonic() + WRITE_TIMEOUT_S
         while view:
             try:
                 n = os.write(fd, view)
                 view = view[n:]
             except BlockingIOError:
-                select.select([], [fd], [], 1.0)
+                if time.monotonic() > deadline:
+                    raise OSError("the PaperS3 stopped reading")
+                select.select([], [fd], [], 0.5)
         last_traffic = time.monotonic()
 
     def full_reset():
